@@ -1,0 +1,161 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #fafaf9;
+  --fg: #1a1a1a;
+  --fg-muted: #6b7280;
+  --gold: #c9a96e;
+  --gold-dim: #c9a96e26;
+  --gold-border: #c9a96e40;
+  --border: #e5e7eb;
+  --card: #ffffff;
+  --card-border: #f0ede8;
+  --green: #00c758;
+  --green-dim: #00c75820;
+  --red: #fb2c36;
+  --red-dim: #fb2c3620;
+  --yellow: #edb200;
+}
+
+.dark {
+  --bg: #0c0c0e;
+  --fg: #e8e3dc;
+  --fg-muted: #9ca3af;
+  --gold: #c9a96e;
+  --gold-dim: #c9a96e1f;
+  --gold-border: #c9a96e35;
+  --border: #1f1f23;
+  --card: #111113;
+  --card-border: #1f1e1b;
+  --green: #00c758;
+  --green-dim: #00c75815;
+  --red: #fb2c36;
+  --red-dim: #fb2c3615;
+  --yellow: #edb200;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  cursor: none !important;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--fg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.3s, color 0.3s;
+  overflow-x: hidden;
+}
+
+::selection {
+  background-color: var(--gold-dim);
+  color: var(--gold);
+}
+
+::-webkit-scrollbar {
+  width: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--gold-dim);
+  border-radius: 2px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--gold);
+}
+
+/* Terminal scanline effect */
+.terminal-scanlines::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 0, 0, 0.03) 2px,
+    rgba(0, 0, 0, 0.03) 4px
+  );
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+/* Cursor blink */
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+.cursor-blink {
+  animation: blink 1s step-end infinite;
+}
+
+/* Gold glow input */
+.input-glow:focus {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--gold-border), 0 0 24px var(--gold-dim);
+}
+
+/* Strength bar segments */
+@keyframes fill-bar {
+  from { width: 0; }
+  to { width: 100%; }
+}
+
+/* Card hover */
+.card-hover {
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.card-hover:hover {
+  border-color: var(--gold-border);
+  box-shadow: 0 0 20px var(--gold-dim);
+}
+
+/* Terminal text colors */
+.term-gold { color: var(--gold); }
+.term-green { color: var(--green); }
+.term-red { color: var(--red); }
+.term-yellow { color: var(--yellow); }
+.term-muted { color: var(--fg-muted); }
+.term-default { color: var(--fg); }
+
+/* Number counter animation */
+@keyframes count-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.count-enter {
+  animation: count-up 0.3s ease forwards;
+}
+
+/* Fade in up */
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.fade-in-up {
+  animation: fade-in-up 0.4s ease forwards;
+}
+
+/* Pulse dot */
+@keyframes pulse-dot {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.5); opacity: 0.5; }
+}
+
+.pulse-dot {
+  animation: pulse-dot 1.5s ease-in-out infinite;
+}
