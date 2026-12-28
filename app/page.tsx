@@ -2,7 +2,8 @@
 import { useRef, useEffect, useState, Fragment } from "react";
 import type { Result } from "../lib/audit";
 import { check, type Breach } from "../lib/hibp";
-import { hashes, gpus, rate, argon, online, limit, duration, perSecond } from "../lib/rates";
+import { hashes, gpus, rate, argon, online, perSecond } from "../lib/rates";
+import { crackTime, breachLine as lineFor, whyText, plain, type Status } from "../lib/report";
 import { advice, sources, passkeys, reused, twoStep, type Advice, type Tip } from "../lib/advice";
 
 const steps = [
@@ -22,21 +23,7 @@ const commands = [
   (m: number) => `hashcat -m ${m} -a 1 hash.txt words.txt words.txt`,
   (m: number) => `hashcat -m ${m} -a 3 hash.txt masks/rockyou-1-60.hcmask`,
 ];
-// Plain reasons, one per step, for people who don't work in security.
-const plain = [
-  "Millions of passwords have leaked from websites, and attackers keep them in lists. The first thing anyone tries is every password on those lists, because it costs almost nothing. This one is on them.",
-  "People often start with a real word and change it a little: a capital at the start, a 0 for an o, an @ for an a. Attackers try every common change on every word in their lists. The changes feel clever, but they are some of the first ones tried.",
-  "A word or name followed by a number, like a year or a birthday, is one of the most common shapes a password can have. Attackers try every word in their lists followed by every short number, often with a ! or @ added. The ending makes it longer, not much harder to guess.",
-  "Joining words is a good idea, but only when the words are picked at random. Phrases people say, song lines and words that go together are in attackers' lists too. Four or more words picked by a generator are much harder.",
-  "This is short or follows a shape a computer spots quickly, like a row of keys, a repeat, a date or a phone number. Attackers try shapes like these long before anything random.",
-];
-const strongWhy =
-  "I couldn't find a word, a pattern or a leak in it. To guess it, someone would have to try combinations one at a time, and at this length that takes longer than anyone can test.";
-const phraseWhy =
-  "It is made of several words, and as far as I can tell they don't form a phrase people use. That holds up well if a generator picked them. If you picked them yourself, a song line or a saying would fall much sooner.";
-
 const n = (x: number) => x.toLocaleString("en-US");
-const cap = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 function which(r: Result, hit: boolean): Advice {
   if (hit) return "breached";
   if (r.grade === "Strong") return r.kind === "passphrase" ? "phrase" : "strong";
@@ -78,7 +65,8 @@ export default function Page() {
   const [r, result] = useState<Result>(),
     [b, breach] = useState<Breach>(),
     [prefix, sent] = useState(""),
-    [state, status] = useState<"" | "checking" | "done" | "offline" | "failed">(""),
+    [state, status] = useState<Status>(""),
+    [ready, settle] = useState<"" | "full" | "limited">(""),
     [copy, copied] = useState(""),
     [failed, fail] = useState(false),
     [announce, say] = useState("");
@@ -87,7 +75,9 @@ export default function Page() {
     const w = new Worker(new URL("../lib/meter.worker.ts", import.meta.url));
     worker.current = w;
     w.onmessage = (e) => {
-      if (e.data.id === id.current) result(e.data.result);
+      if (e.data.id !== id.current) return;
+      result(e.data.result);
+      settle(e.data.full ? "full" : e.data.limited ? "limited" : "");
     };
     w.onerror = () => fail(true);
     // A reload or a deep link never shows an old result: there is none to show.
@@ -95,7 +85,11 @@ export default function Page() {
     const back = () => {
       cancel.current();
       id.current++;
+      // Drop the last value the worker holds and hide the field again.
+      w.postMessage({ id: id.current, value: "" });
       result(undefined);
+      settle("");
+      reveal(false);
       breach(undefined);
       sent("");
       status("");
@@ -118,7 +112,8 @@ export default function Page() {
   function update(value: string) {
     id.current++;
     result(undefined);
-    if (value) worker.current?.postMessage({ id: id.current, value });
+    settle("");
+    worker.current?.postMessage({ id: id.current, value });
   }
   // One breach lookup per press, for the value in the field right now.
   async function submit() {
@@ -150,37 +145,21 @@ export default function Page() {
     }
   }
 
+  // The verdict waits for the other languages, or for word that they can't load.
+  const final = r && ready ? r : undefined;
   const hit = !!b?.count,
-    step = hit ? 0 : (r?.step ?? -1),
-    grade = hit ? "Weak" : r?.grade;
+    step = hit ? 0 : (final?.step ?? -1),
+    grade = final && (hit ? "Weak" : final.grade);
   useEffect(() => {
     if (screen === "result" && grade) say(grade + ".");
   }, [screen, grade]);
   const speed = rate(target, gpu),
     argonOn = hashes[target][1] === 34000;
-  const breachLine =
-    state === "checking"
-      ? "Checking known breaches."
-      : state === "offline"
-        ? "You're offline, so I couldn't check known breaches."
-        : state === "failed"
-          ? "I couldn't reach the breach list, so this is from patterns only."
-          : b
-            ? b.count
-              ? "Seen " + n(b.count) + (b.count === 1 ? " time" : " times") + " in known breaches."
-              : "Not in known breaches. That doesn't make it strong."
-            : "";
-  const reason = !r ? "" : hit ? "It is on lists of leaked passwords, so it would be one of the first guesses." : r.why;
-  const kind = r ? which(r, hit) : "pattern";
-  const log = r?.log ?? null;
-  const time = (perSec: number) =>
-    log === null
-      ? "No estimate."
-      : hit
-        ? "Almost at once. It is on the lists tried first."
-        : log >= limit
-          ? "Longer than anyone can test."
-          : cap(duration(log, perSec)) + ".";
+  const breachLine = lineFor(state, b);
+  const reason = !final ? "" : hit ? "It is on lists of leaked passwords, so it would be one of the first guesses." : final.why;
+  const kind = final ? which(final, hit) : "pattern";
+  const log = final?.log ?? null;
+  const time = (perSec: number | undefined) => crackTime(log, perSec, hit);
 
   if (screen === "ask")
     return (
@@ -233,9 +212,15 @@ export default function Page() {
       <h1 className="verdict" ref={heading} tabIndex={-1}>
         {grade ? grade + "." : "Checking."}
       </h1>
-      {r && (
+      {r && !final && <p className="lead">Checking more languages…</p>}
+      {final && (
         <>
           <p className="lead">{reason}</p>
+          {ready === "limited" && (
+            <p className="note">
+              I couldn&rsquo;t load the word lists for other languages, so this only checks English and the built-in lists.
+            </p>
+          )}
           <p>{breachLine}</p>
           <p>First, {advice[kind][0][0].replace(/^./, (c) => c.toLowerCase())}</p>
           <dl className="times">
@@ -276,9 +261,9 @@ export default function Page() {
 
           <details name="more">
             <summary>Why?</summary>
-            <p>{step >= 0 ? plain[step] : r.kind === "passphrase" ? phraseWhy : strongWhy}</p>
-            {hit && r.step > 0 && <p>Even without the leak: {plain[r.step].replace(/^./, (c) => c.toLowerCase())}</p>}
-            <p className="note">{r.pattern}</p>
+            <p>{whyText(final, state, b, time(speed))}</p>
+            {hit && final.step > 0 && <p>Even without the leak: {plain[final.step].replace(/^./, (c) => c.toLowerCase())}</p>}
+            <p className="note">{final.pattern}</p>
           </details>
 
           <details name="more">
@@ -399,25 +384,25 @@ export default function Page() {
               ) : (
                 <>
                   About 10<sup>{log.toFixed(1)}</sup> guesses
-                  {r.zlog !== null && (
+                  {final.zlog !== null && (
                     <>
                       {" "}
-                      (zxcvbn alone: 10<sup>{r.zlog.toFixed(1)}</sup>)
+                      (zxcvbn alone: 10<sup>{final.zlog.toFixed(1)}</sup>)
                     </>
                   )}
-                  . Above 10<sup>{limit}</sup> I stop putting a time on it.
+                  . Past 1,000 years at a given rate I stop putting a time on it.
                 </>
               )}
             </p>
             <p className="note">
-              Uniform upper bound: {r.length} × log₂({r.size}) = {r.bits.toFixed(1)} bits.
+              Uniform upper bound: {final.length} × log₂({final.size}) = {final.bits.toFixed(1)} bits.
             </p>
 
             <h2>NIST SP 800-63B-4</h2>
             <p>
-              {r.length} characters. At least 15 when the password is the only thing you log in with (
-              {r.length >= 15 ? "passes" : "fails"}), at least 8 with a second factor ({r.length >= 8 ? "passes" : "fails"}).
-              Blocklist: local lists {r.listed ? "fail" : "pass"}, breach data {b ? (hit ? "fails" : "passes") : "not checked"}.
+              {final.length} characters. At least 15 when the password is the only thing you log in with (
+              {final.length >= 15 ? "passes" : "fails"}), at least 8 with a second factor ({final.length >= 8 ? "passes" : "fails"}).
+              Blocklist: local lists {final.listed ? "fail" : "pass"}, breach data {b ? (hit ? "fails" : "passes") : "not checked"}.
             </p>
 
             <h2>Cost per guess</h2>

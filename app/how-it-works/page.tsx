@@ -55,8 +55,9 @@ export default function Guide() {
       <p>
         Below 10¹⁰ guesses, or with a familiar edit, it&rsquo;s weak. Below 10¹⁴ it&rsquo;s predictable. Above that, as
         Florêncio, Herley and van Oorschot argue in their administrator&rsquo;s guide to password research (LISA 2014), it is
-        past what anyone tests offline, so I say &ldquo;longer than anyone can test&rdquo; instead of a time. Strong only means
-        my checks ran out of evidence.
+        past what anyone tests offline, so I call it strong. The times still use the hash and hardware you pick, so a fast
+        hash on a big rig can fall in seconds. Only past 1,000 years do I say &ldquo;longer than anyone can test&rdquo;
+        instead of a time. Strong only means my checks ran out of evidence.
       </p>
       <h2>How I get the times</h2>
       <p>

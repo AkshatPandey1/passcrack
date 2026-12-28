@@ -8,42 +8,40 @@ Use Node 22.13.1 or a compatible newer release.
 
 ```sh
 npm ci
-npm test
 npx tsc --noEmit
+npm test
 npm run build
 npx playwright install chromium
+cd out && python3 -m http.server 3400   # in a second terminal
 node tests/browser.mjs
-npm audit
-npm start
+node scripts/measure.mjs 5
 ```
 
-For development run `npm run dev`. For Cloudflare Pages use `npm run build` and publish `out`. The build runs Next's static export and then writes the hashed asset list into the exported service worker. Running Next alone skips that last step. Use HTTPS or localhost. The first visit needs a connection to install the offline files.
+`npm test` runs the unit tests in `tests/*.test.ts`. `tests/browser.mjs` drives Chromium against the export on port 3400 (set BASE to change it, CHROME_PATH to use an existing Chromium, SHOTS for the screenshot folder, default `../screens`). It adds the CSP from `out/_headers`, replaces Have I Been Pwned with synthetic data and checks three widths, keyboard use, a failed dictionary load and offline use. `scripts/measure.mjs [runs]` is the bench: first-load bytes, time to first score under 4x CPU throttling, time until the lazy dictionaries change a score, heap, and an offline check.
 
-Cloudflare reads `public/_headers` from the export. The local preview server doesn't apply these headers. The Chromium test serves the export with its CSP, substitutes synthetic breach data, checks three viewport sizes and writes screenshots to `../screens`. Set CHROME_PATH to use an existing Chromium executable.
+For development run `npm run dev`. For Cloudflare Pages run `npm run build` and publish `out`. The build makes the dictionaries, runs Next's static export, then writes the hashed asset list into the exported service worker. Cloudflare reads `public/_headers`. Use HTTPS or localhost.
 
-## What the report means
+## How it scores
 
-A worker runs zxcvbn-ts with its common and English dictionaries and keyboard graphs. I combine the estimate with local checks for common entries, edited words, numeric endings, passphrases and other predictable text. A positive breach result takes precedence. The report copies a plain explanation. It doesn't run hashcat or produce commands. The step is a classification, not evidence that a particular rule file contains a match.
+A worker runs zxcvbn-ts with its common and English dictionaries, hand lists and pattern matchers for the five most spoken languages (English, Mandarin, Hindi, Spanish and Arabic), such as pinyin names, Hindi words in English letters, Arabizi, mobile number shapes and 520/1314 codes. After the first keystroke it fetches dictionaries for 20 more languages and the EFF list from this site and scores again. Until they load, the result screen says "Checking more languages…". If they can't load, the result says it only covers English and the built-in lists. Inputs over 256 UTF-16 units are not scored.
 
-I flag familiar words and edits, the well-known horse and battery phrase and estimates below 10¹⁰ guesses as weak. I flag the remaining estimates below 10¹⁴ as predictable. Those thresholds are choices in this meter. A strong result can miss personal details and patterns in other languages. The model skips inputs longer than 256 UTF-16 units. The length check counts Unicode code points and the breach check uses the entire entry.
+Below 10¹⁰ guesses, or with a familiar edit, a password is Weak. Below 10¹⁴ it is Predictable. Above that it is Strong, which only means my checks ran out of evidence. Times are always 10^guesses divided by the rate for the chosen hash and hardware, so a Strong password stored as NTLM can still fall in seconds. Past 1,000 years I say "longer than anyone can test". The meter only describes a password. It never builds guesses, wordlists or rules for the one you typed; the hashcat commands it shows are generic.
 
-The timing table keeps zxcvbn's original guess estimate separate from the verdict. For each measured rate I show a tenth of the estimate through the full estimate divided by hashes per second. It's an illustration, with no calibrated confidence interval. At 10¹⁴ guesses I stop reporting pattern times. The uniform average assumes half of N^L guesses, where L is the length and N the combined printable ASCII classes present. L × log₂(N) is the corresponding upper bound in bits. I omit this calculation for other alphabets.
+Rates in [lib/rates.ts](lib/rates.ts) are hashcat benchmarks for nine GPU options (RTX 5090, eight RTX 5090s, RTX 4090, 4080 SUPER, 4070 Ti, 3090, RX 7900 XT, H100 PCIe, A100 PCIe), each linked to its public benchmark run. bcrypt cost 10 is the cost 5 rate divided by 32. Argon2id has no single rate. hashcat added it as mode 34000 in v7.0.0, and the only public GPU figure is from [pull request #4284](https://github.com/hashcat/hashcat/pull/4284): about 1,667 guesses a second on an RTX 4090 at m=64 MiB, t=3, p=1. Fast hashes assume no salt and one target.
 
-Rates in [lib/rates.ts](lib/rates.ts) come from hashcat v6.2.6-851 optimized benchmarks on [one RTX 5090](https://gist.github.com/Chick3nman/09bac0775e6393468c2925c1e1363d5c) and [eight RTX 5090s](https://gist.github.com/ZephrFish/086b1700912cfedd9800405373a210fd). The eight-card figures are measured totals. I divide bcrypt cost 5 throughput by 32 for an estimate at cost 10. Neither source measures Argon2id. I assume one offline target and unsalted fast hashes. Salts prevent sharing work across accounts. Drivers, parameters and hardware affect throughput.
-
-I compare length and blocklist results with [NIST SP 800-63B-4 §3.1.1.2](https://pages.nist.gov/800-63-4/sp800-63b.html#passwordver). This can't establish compliance for another site's verifier. I use no character composition requirements.
+I compare length and blocklist results with [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html#passwordver). That doesn't establish compliance for another site.
 
 ## Privacy
 
-- Web Crypto computes SHA-1 locally. Only the first five hexadecimal characters go to https://api.pwnedpasswords.com/range/ as a path suffix. I compare the remaining hash locally. The service sees your IP and the prefix. Several pauses while typing can disclose prefixes of partial entries.
-- I send Add-Padding: true, discard zero-count padding and count real suffixes. Padding reduces the information available from response size. A missing match doesn't prove the entry is private.
-- Requests omit credentials, use no-referrer and no-store, and reject redirects. I wait 700 ms after input, abort earlier lookups and ignore stale results. When the service is unavailable I report an unknown result.
-- I don't log or persist passwords, hashes or replies. No cookies, local storage, session storage or analytics. The input disables autocomplete and spellcheck. It stays masked unless you show it. The polite status never echoes your entry.
-- The service worker caches only listed same-origin app files. It ignores the breach API. The CSP restricts connections to this origin and api.pwnedpasswords.com.
-- The generator uses crypto.getRandomValues and rejection sampling for independent draws from 7,776 words. It displays the phrase on request. Only “Use this” starts the normal check.
+- Nothing is sent while typing. The breach check runs once when you press Check it.
+- Web Crypto computes SHA-1 locally and only the first five hex characters go to `https://api.pwnedpasswords.com/range/` (k-anonymity). The rest is matched here. I send `Add-Padding: true` and discard the zero-count padding. Requests omit credentials, use no-referrer and no-store, and reject redirects.
+- The result says whether the password was seen, not seen, still being checked, unreachable or skipped offline. It only says "not found" after a lookup that succeeded.
+- No cookies, storage or analytics. The field is emptied before the result screen and masked again when you come back. The worker keeps the latest value only until the dictionaries load, and drops it when you leave the result or clear the field.
+- The service worker precaches the app, the dictionaries and the EFF list, so everything except the breach check works offline after the first visit. It never touches the breach API. The CSP allows connections only to this origin and api.pwnedpasswords.com.
+- The passphrase page draws words from the EFF list with `crypto.getRandomValues` and rejection sampling.
 
 ## Credits
 
-[Electronic Frontier Foundation, large wordlist](https://www.eff.org/files/2016/07/18/eff_large_wordlist.txt), with dice labels removed. [EFF copyright and attribution terms](https://www.eff.org/copyright). The file doesn't state a separate license version. Fonts are served locally with next/font via Fontsource. Pattern analysis uses [zxcvbn-ts](https://github.com/zxcvbn-ts/zxcvbn). Breach data comes from [Have I Been Pwned](https://haveibeenpwned.com/Passwords).
+[EFF large wordlist](https://www.eff.org/files/2016/07/18/eff_large_wordlist.txt), with dice labels removed ([terms](https://www.eff.org/copyright)). Pattern analysis uses [zxcvbn-ts](https://github.com/zxcvbn-ts/zxcvbn) and its language packs. Common-password lists from [SecLists](https://github.com/danielmiessler/SecLists). Breach data from [Have I Been Pwned](https://haveibeenpwned.com/Passwords). Fonts are served locally via Fontsource.
 
 Project code is [MIT licensed](LICENSE).

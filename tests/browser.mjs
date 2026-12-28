@@ -118,6 +118,22 @@ try {
       assert.equal(await page.getByLabel("Password").inputValue(), "");
       await leaks(page, value);
     }
+    // Show password resets when screen 1 comes back, by Check another or reload.
+    const masked = async () => {
+      await page.locator("h1", { hasText: "How fast" }).waitFor();
+      assert.equal(await page.getByLabel("Password").getAttribute("type"), "password", "field shown after returning");
+      assert.equal(await page.getByRole("button", { name: "Show password" }).getAttribute("aria-pressed"), "false");
+    };
+    for (const leave of ["check another", "reload"]) {
+      await page.getByRole("button", { name: "Show password" }).click();
+      assert.equal(await page.getByLabel("Password").getAttribute("type"), "text");
+      await page.getByLabel("Password").fill("Summer2024!");
+      await page.keyboard.press("Enter");
+      await page.locator("h1.verdict", { hasText: "Weak" }).waitFor();
+      if (leave === "reload") await page.reload();
+      else await page.getByRole("button", { name: "Check another" }).click();
+      await masked();
+    }
     // Reload from the result shows screen 1.
     await input.fill("Summer2024!");
     await page.getByRole("button", { name: "Check it" }).click();
@@ -160,6 +176,22 @@ try {
     assert.deepEqual(log.errors, [], "console errors at " + width);
     await ctx.close();
     console.log("layout ok at", width, "dictionary requests (once per page load):", dicts.length);
+  }
+
+  // Other-language dictionaries unavailable: the verdict says it is limited.
+  {
+    const { ctx, page } = await context({ serviceWorkers: "block" });
+    await ctx.route("**/dicts/**", (route) => route.abort());
+    await page.goto(base + "/");
+    await page.getByLabel("Password").fill("Jk8#pQ6!zR2@tN9^xB4%");
+    await page.keyboard.press("Enter");
+    await page.locator("h1.verdict", { hasText: "Strong" }).waitFor();
+    await page.getByText("only checks English and the built-in lists").waitFor();
+    await page.getByText("Not in known breaches").first().waitFor();
+    await page.locator("summary", { hasText: "Why?" }).click();
+    await page.getByText(/isn't in Have I Been Pwned/).waitFor();
+    await ctx.close();
+    console.log("limited ok");
   }
 
   // Offline: let the service worker install and precache, then go offline.

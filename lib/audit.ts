@@ -404,8 +404,9 @@ export function audit(input: string) {
   }
   // Spaced or dashed phrases: score each word on its own, so a space cannot
   // turn into "random characters". An all-EFF phrase gets the generator's entropy.
-  const sp = value.split(/[ \-._]+/).filter(Boolean);
-  if (sp.length >= 2 && sp.every((w) => /^\p{L}{2,}$/u.test(w)) && !FAMILIAR.has(lower)) {
+  // Split on spaces when there are any, so hyphenated words like "t-shirt" stay whole.
+  const sp = (/\s/.test(value) ? value.split(/\s+/) : value.split(/[\-._]+/)).filter(Boolean);
+  if (sp.length >= 2 && sp.every((w) => /^\p{L}[\p{L}-]*\p{L}$/u.test(w)) && !FAMILIAR.has(lower)) {
     // Each word priced the same honest way as a whole password, so random
     // chunks around a dash or underscore don't count as cheap words.
     let pl = sp.reduce((a, w) => a + (audit(w).log ?? 0), 0) + lf(sp.length);
