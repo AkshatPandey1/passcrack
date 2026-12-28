@@ -122,14 +122,26 @@ export default function Page() {
     copied("");
     const ac = new AbortController(),
       version = id.current;
-    cancel.current = () => ac.abort();
+    // A stalled connection gives up after 10 seconds and shows as a failed check.
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      ac.abort();
+    }, 10_000);
+    cancel.current = () => {
+      clearTimeout(timer);
+      ac.abort();
+    };
     // Empty the field before it leaves the page so browsers have nothing to offer to save.
     if (input.current) input.current.value = "";
     history.pushState({ passcrack: "result" }, "");
     document.title = "Result | PassCrack";
     go("result");
     requestAnimationFrame(() => heading.current?.focus());
-    if (!navigator.onLine) return status("offline");
+    if (!navigator.onLine) {
+      clearTimeout(timer);
+      return status("offline");
+    }
     status("checking");
     let started = false;
     try {
@@ -141,7 +153,9 @@ export default function Page() {
         status("done");
       }
     } catch {
-      if (id.current === version && !ac.signal.aborted) status(failedStatus(started, navigator.onLine));
+      if (id.current === version && (timedOut || !ac.signal.aborted)) status(failedStatus(started, navigator.onLine));
+    } finally {
+      clearTimeout(timer);
     }
   }
 
