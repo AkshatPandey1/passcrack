@@ -3,6 +3,7 @@ import { useRef, useEffect, useState, Fragment } from "react";
 import type { Result } from "../lib/audit";
 import { check, type Breach } from "../lib/hibp";
 import { hashes, gpus, rate, argon, online, perSecond } from "../lib/rates";
+import { take } from "../lib/handoff";
 import { crackTime, breachLine as lineFor, strongNote, whyText, plain, listLine, sentLine, failedStatus, type Status } from "../lib/report";
 import { advice, sources, passkeys, reused, twoStep, type Advice, type Tip } from "../lib/advice";
 
@@ -99,6 +100,13 @@ export default function Page() {
       requestAnimationFrame(() => input.current?.focus());
     };
     addEventListener("popstate", back);
+    // A phrase handed over from the generator fills the field. Nothing is sent until Check it.
+    const handed = take();
+    if (handed && input.current) {
+      input.current.value = handed;
+      update(handed);
+      input.current.focus();
+    }
     return () => {
       removeEventListener("popstate", back);
       cancel.current();

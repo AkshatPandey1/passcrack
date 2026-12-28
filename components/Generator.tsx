@@ -1,5 +1,7 @@
 "use client";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { hand } from "../lib/handoff";
 function sample(words: string[]) {
   const rand = new Uint32Array(1);
   const limit = Math.floor(2 ** 32 / words.length) * words.length;
@@ -9,6 +11,7 @@ function sample(words: string[]) {
   return words[rand[0] % words.length];
 }
 export default function Generator() {
+  const router = useRouter();
   const [n, setN] = useState(6),
     [sep, setSep] = useState(" "),
     [phrase, setPhrase] = useState(""),
@@ -88,6 +91,14 @@ export default function Generator() {
             }}
           >
             {copied || "Copy"}
+          </button>{" "}
+          <button
+            onClick={() => {
+              hand(phrase);
+              router.push("/");
+            }}
+          >
+            Use in checker
           </button>
         </>
       )}
