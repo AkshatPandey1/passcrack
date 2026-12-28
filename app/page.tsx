@@ -228,7 +228,7 @@ export default function Page() {
           Check it
         </button>
         <p className="note">
-          Nothing you type is saved or sent to me. When you press Check it, only the first 5 characters of a code made from
+          Use an example, not a password you use. Nothing you type is saved or sent to me. When you press Check it, only the first 5 characters of a code made from
           it go to Have I Been Pwned, and the rest is matched here. Want proof? After your first visit, turn off Wi-Fi and
           reload: everything except the breach check still works.
         </p>
