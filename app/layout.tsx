@@ -1,38 +1,51 @@
-import type { Metadata } from "next";
-import { connection } from "next/server";
-import { GeistSans } from "geist/font/sans";
-import { GeistMono } from "geist/font/mono";
-import { Cormorant_Garamond } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
-
-const cormorant = Cormorant_Garamond({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
-  style: ["normal", "italic"],
-  variable: "--font-display",
+import Register from "../components/Register";
+const title = localFont({
+  src: "../node_modules/@fontsource/libre-caslon-display/files/libre-caslon-display-latin-400-normal.woff2",
+  variable: "--title",
 });
-
-export const metadata: Metadata = {
-  title: "PassCrack: Password Audit Tool",
-  description:
-    "Audit a password against hashcat attack phases and Have I Been Pwned, in the browser, using k-anonymity.",
-  authors: [{ name: "Akshat Pandey", url: "https://akshatpandey.com" }],
+const body = localFont({
+  src: "../node_modules/@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2",
+  variable: "--body",
+  weight: "400 900",
+});
+const mono = localFont({
+  src: "../node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2",
+  variable: "--mono",
+});
+export const metadata = {
+  title: "PassCrack: how fast would a password fall?",
+  description: "Check password patterns and known breaches in your browser.",
+  manifest: "/manifest.webmanifest",
+  icons: { icon: "/p.svg" },
 };
-
-export default async function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  // Render per request so Next.js can attach the CSP nonce from proxy.ts
-  // to its inline scripts. A statically prerendered page cannot carry a nonce.
-  await connection();
+export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html
       lang="en"
-      className={`dark ${GeistSans.variable} ${GeistMono.variable} ${cormorant.variable}`}
+      className={[title.variable, body.variable, mono.variable].join(" ")}
     >
-      <body className={GeistSans.className}>{children}</body>
+      <body>
+        <header>
+          <a href="/">PassCrack</a>
+          <a href="https://akshatpandey.com">Akshat Pandey</a>
+        </header>
+        <main>{children}</main>
+        <footer>
+          <nav>
+            <a href="/how-it-works/">How it works</a>
+            <a href="/passphrase/">Make a passphrase</a>
+            <a href="https://github.com/AkshatPandey1/passcrack">Read the code</a>
+          </nav>
+          <p>
+            <code>lib/hibp.ts</code> is the only file that contacts another server. Breach data from{" "}
+            <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a>. Made by Akshat Pandey. Only test
+            passwords that are yours.
+          </p>
+        </footer>
+        <Register />
+      </body>
     </html>
   );
 }

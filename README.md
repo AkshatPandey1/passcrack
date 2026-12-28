@@ -1,99 +1,49 @@
 # PassCrack
 
-PassCrack is a browser-based password audit tool. You type a password and it estimates its entropy, checks it against the Have I Been Pwned (HIBP) Pwned Passwords corpus without sending the password, estimates brute-force time on a single high-end GPU for several hash algorithms, and shows the hashcat attack phases an attacker would likely run against it, in order, with the phase that would probably succeed highlighted.
+[PassCrack](https://passcrack.akshatpandey.com) checks password strength in the browser. I use it to explain why a long password can still be predictable. Only test passwords you own. Avoid entering real credentials on a shared or untrusted machine.
 
-All analysis runs in the browser. The only network request the page makes with password-derived data is the HIBP range query described below.
+## Build and test
 
-## What it does
+Use Node 22.13.1 or a compatible newer release.
 
-- **Entropy estimate.** Detects which character classes are present (lowercase, uppercase, digits, symbols), sums their sizes into a charset size `N`, and computes `length * log2(N)` bits.
-- **Breach check.** Queries the HIBP range API using k-anonymity and reports how many times the password appears in known breaches.
-- **Crack-time table.** Average brute-force time for NTLM, MD5, SHA-1, SHA-256, bcrypt and Argon2id at assumed single-GPU hash rates.
-- **Attack playbook.** Eight hashcat phases (dictionary, extended dictionary, rules, large rule sets, passphrases, very large lists, hybrid, mask), each with a runnable command, plus a simulated terminal that walks through them.
-
-## How the breach check preserves privacy
-
-1. The browser computes the SHA-1 hash of the password with the Web Crypto API.
-2. Only the first 5 hex characters of that hash are sent to `https://api.pwnedpasswords.com/range/{prefix}`.
-3. HIBP returns every hash suffix in its corpus that starts with that prefix, usually several hundred to a couple of thousand, each with an occurrence count.
-4. The browser looks for the password's own suffix in that list. The full hash and the password never leave the page.
-
-A 5-character prefix has about one million possible values, so each prefix is shared by a large set of unrelated passwords. HIBP cannot tell which of them, if any, you typed. That is the k-anonymity property.
-
-The request also sends `Add-Padding: true`. Without padding, the size of the response varies by prefix and someone watching encrypted traffic could narrow down which prefix was requested. With padding, HIBP adds fake entries with a count of 0 so every response falls in the same size range. Padding entries are ignored when matching and when counting the bucket size shown in the UI.
-
-Other measures:
-
-- The request is made with `credentials: "omit"`, `referrerPolicy: "no-referrer"` and `cache: "no-store"`.
-- The lookup is debounced (700 ms) and earlier in-flight requests are aborted, so a slow response for an old value cannot overwrite the result for the current one.
-- The password is not logged, not written to `localStorage`, `sessionStorage` or cookies, and there is no analytics. The input has `autocomplete="off"` and `spellcheck={false}`.
-- The simulated terminal shows the password as bullets, never as plaintext.
-- A Content-Security-Policy limits `connect-src` to the page's own origin and `https://api.pwnedpasswords.com`, so the page cannot send data anywhere else.
-
-## How crack-time estimates are computed
-
-The keyspace for a password of length `L` drawn from a charset of size `N` is `N^L = 2^entropy`. On average a brute-force search finds the password after trying half the keyspace, so:
-
-```
-average time = 2^entropy / (2 * hashRate)
-```
-
-Hash rates are assumptions for one NVIDIA RTX 4090 at stock clocks. They come from a public hashcat v6.2.6 benchmark of that card ([Chick3nman, gist](https://gist.github.com/Chick3nman/32e662a5bb63bc4f51b847bb422222fd)):
-
-| Algorithm | hashcat mode | Rate used | Source |
-| --- | --- | --- | --- |
-| NTLM | 1000 | 288.5 GH/s | benchmark |
-| MD5 | 0 | 164.1 GH/s | benchmark |
-| SHA-1 | 100 | 50.6 GH/s | benchmark |
-| SHA-256 (unsalted) | 1400 | 22.0 GH/s | benchmark |
-| bcrypt, cost 10 | 3200 | 5.75 kH/s | benchmark is 184.0 kH/s at cost 5, divided by 32 |
-| Argon2id | 34000 | 800 H/s | rough estimate for m=64 MiB, t=3, p=1; not benchmarked |
-
-The attack playbook and simulated terminal assume the target is an unsalted SHA-256 hash (`-m 1400`) at the 22.0 GH/s rate. The mask phase is marked as succeeding when the average brute-force time is under one week.
-
-Assumptions worth stating plainly:
-
-- One GPU. A rig of eight cards is roughly eight times faster. Cloud rental makes that cheap.
-- The attacker brute-forces exactly the detected charset at exactly the right length. In practice they start with wordlists and rules, which recover most human-chosen passwords far faster than brute force.
-- Hashes are unsalted. Salting does not slow a single-hash attack but prevents attacking many hashes at once.
-- Benchmarks change with hashcat version, drivers and clocks. Treat the numbers as order-of-magnitude.
-
-## The attack playbook
-
-The playbook lists real hashcat commands with publicly available wordlists and rule files (rockyou, SecLists, Kaonashi, CrackStation, Weakpass, OneRuleToRuleThemAll, initstring's passphrase rules). Wordlist file paths are illustrative and depend on where you keep them. Masks are quoted so the shell does not expand `?`.
-
-It is meant for auditing your own passwords, or hashes you are authorised to test, and for understanding why a password is weak. Which phase is marked "cracked" is a heuristic based on a small built-in common-password list, simple regex patterns for word-plus-suffix and passphrase shapes, the HIBP result and entropy thresholds. Nothing is actually cracked.
-
-## Running it
-
-Requires Node.js 20.9 or later.
-
-```
-npm install
-npm run dev        # http://localhost:3000
-```
-
-Production build:
-
-```
+```sh
+npm ci
+npm test
+npx tsc --noEmit
 npm run build
+npx playwright install chromium
+node tests/browser.mjs
+npm audit
 npm start
 ```
 
-The production build renders the page per request so that Next.js can attach a fresh CSP nonce to its scripts (see `proxy.ts`). Static security headers are set in `next.config.ts`.
+For development run `npm run dev`. For Cloudflare Pages use `npm run build` and publish `out`. The build runs Next's static export and then writes the hashed asset list into the exported service worker. Running Next alone skips that last step. Use HTTPS or localhost. The first visit needs a connection to install the offline files.
 
-## Limitations
+Cloudflare reads `public/_headers` from the export. The local preview server doesn't apply these headers. The Chromium test serves the export with its CSP, substitutes synthetic breach data, checks three viewport sizes and writes screenshots to `../screens`. Set CHROME_PATH to use an existing Chromium executable.
 
-- The entropy estimate is crude. It assumes every character was chosen uniformly at random from the detected charset, which is an upper bound. `Password1!` scores about 66 bits here but is one of the first guesses any cracker makes. A pattern-aware estimator such as [zxcvbn](https://github.com/dropbox/zxcvbn) models dictionary words, keyboard walks, dates, repeats and leet substitutions and gives much more realistic numbers.
-- Non-ASCII characters are counted as symbols, which understates their contribution.
-- The common-password list and the rule and passphrase detectors are small heuristics, not a real wordlist search.
-- The Argon2id rate is an estimate, and bcrypt and Argon2 rates depend heavily on their cost parameters.
-- If HIBP is unreachable the breach check is skipped and the playbook falls back to the other heuristics.
+## What the report means
 
-## Intended use
+A worker runs zxcvbn-ts with its common and English dictionaries and keyboard graphs. I combine the estimate with local checks for common entries, edited words, numeric endings, passphrases and other predictable text. A positive breach result takes precedence. The report copies a plain explanation. It doesn't run hashcat or produce commands. The step is a classification, not evidence that a particular rule file contains a match.
 
-Use this to check passwords you own or are authorised to assess, and to learn how password cracking works. Do not type a password you are currently using on a shared or untrusted machine. If you host it, the HIBP lookup is the only external request; keep the CSP in place.
+I flag familiar words and edits, the well-known horse and battery phrase and estimates below 10¹⁰ guesses as weak. I flag the remaining estimates below 10¹⁴ as predictable. Those thresholds are choices in this meter. A strong result can miss personal details and patterns in other languages. The model skips inputs longer than 256 UTF-16 units. The length check counts Unicode code points and the breach check uses the entire entry.
 
-## License
+The timing table keeps zxcvbn's original guess estimate separate from the verdict. For each measured rate I show a tenth of the estimate through the full estimate divided by hashes per second. It's an illustration, with no calibrated confidence interval. At 10¹⁴ guesses I stop reporting pattern times. The uniform average assumes half of N^L guesses, where L is the length and N the combined printable ASCII classes present. L × log₂(N) is the corresponding upper bound in bits. I omit this calculation for other alphabets.
 
-MIT. See [LICENSE](LICENSE).
+Rates in [lib/rates.ts](lib/rates.ts) come from hashcat v6.2.6-851 optimized benchmarks on [one RTX 5090](https://gist.github.com/Chick3nman/09bac0775e6393468c2925c1e1363d5c) and [eight RTX 5090s](https://gist.github.com/ZephrFish/086b1700912cfedd9800405373a210fd). The eight-card figures are measured totals. I divide bcrypt cost 5 throughput by 32 for an estimate at cost 10. Neither source measures Argon2id. I assume one offline target and unsalted fast hashes. Salts prevent sharing work across accounts. Drivers, parameters and hardware affect throughput.
+
+I compare length and blocklist results with [NIST SP 800-63B-4 §3.1.1.2](https://pages.nist.gov/800-63-4/sp800-63b.html#passwordver). This can't establish compliance for another site's verifier. I use no character composition requirements.
+
+## Privacy
+
+- Web Crypto computes SHA-1 locally. Only the first five hexadecimal characters go to https://api.pwnedpasswords.com/range/ as a path suffix. I compare the remaining hash locally. The service sees your IP and the prefix. Several pauses while typing can disclose prefixes of partial entries.
+- I send Add-Padding: true, discard zero-count padding and count real suffixes. Padding reduces the information available from response size. A missing match doesn't prove the entry is private.
+- Requests omit credentials, use no-referrer and no-store, and reject redirects. I wait 700 ms after input, abort earlier lookups and ignore stale results. When the service is unavailable I report an unknown result.
+- I don't log or persist passwords, hashes or replies. No cookies, local storage, session storage or analytics. The input disables autocomplete and spellcheck. It stays masked unless you show it. The polite status never echoes your entry.
+- The service worker caches only listed same-origin app files. It ignores the breach API. The CSP restricts connections to this origin and api.pwnedpasswords.com.
+- The generator uses crypto.getRandomValues and rejection sampling for independent draws from 7,776 words. It displays the phrase on request. Only “Use this” starts the normal check.
+
+## Credits
+
+[Electronic Frontier Foundation, large wordlist](https://www.eff.org/files/2016/07/18/eff_large_wordlist.txt), with dice labels removed. [EFF copyright and attribution terms](https://www.eff.org/copyright). The file doesn't state a separate license version. Fonts are served locally with next/font via Fontsource. Pattern analysis uses [zxcvbn-ts](https://github.com/zxcvbn-ts/zxcvbn). Breach data comes from [Have I Been Pwned](https://haveibeenpwned.com/Passwords).
+
+Project code is [MIT licensed](LICENSE).
