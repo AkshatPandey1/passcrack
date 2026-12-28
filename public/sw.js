@@ -8,7 +8,8 @@ const assets = [
 ];
 const version = "passcrack-dev";
 self.addEventListener("install", (e) =>
-  e.waitUntil(caches.open(version).then((cache) => cache.addAll(assets))),
+  // Take over as soon as the new version is cached, so an old copy never lingers.
+  e.waitUntil(caches.open(version).then((cache) => cache.addAll(assets)).then(() => self.skipWaiting())),
 );
 self.addEventListener("activate", (e) =>
   e.waitUntil(
@@ -29,6 +30,16 @@ self.addEventListener("fetch", (e) => {
   if (!assets.includes(path)) return;
   e.respondWith(
     caches.open(version).then(async (c) => {
+      // Pages: online always gets the server's copy (and refreshes the cache); offline falls back to the saved one.
+      if (e.request.mode === "navigate") {
+        try {
+          const fresh = await fetch(e.request, { cache: "no-store" });
+          if (fresh.ok) await c.put(path, fresh.clone());
+          return fresh;
+        } catch {
+          return (await c.match(path)) || Response.error();
+        }
+      }
       const cached = await c.match(path);
       if (!cached) return fetch(e.request);
       return e.request.destination === "worker"
