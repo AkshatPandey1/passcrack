@@ -15,7 +15,7 @@ const mono = localFont({
   variable: "--mono",
 });
 export const metadata = {
-  title: "PassCrack: how fast would a password fall?",
+  title: "PassCrack: how safe is this password?",
   description: "Check password patterns and known breaches in your browser.",
   manifest: "/manifest.webmanifest",
   icons: { icon: "/p.svg" },

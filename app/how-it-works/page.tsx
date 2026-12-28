@@ -53,11 +53,15 @@ export default function Guide() {
         found that guessing methods disagree, so my order is a heuristic. I haven&rsquo;t run hashcat against your password.
       </p>
       <p>
-        Below 10¹⁰ guesses, or with a familiar edit, it&rsquo;s weak. Below 10¹⁴ it&rsquo;s predictable. Above that, as
-        Florêncio, Herley and van Oorschot argue in their administrator&rsquo;s guide to password research (LISA 2014), it is
-        past what anyone tests offline, so I call it strong. The times still use the hash and hardware you pick, so a fast
-        hash on a big rig can fall in seconds. Very long times are shown as rough numbers, like
-        &ldquo;about 4 million years&rdquo;, and are only as good as the estimate behind them. Strong only means my checks ran out of evidence.
+        Below 10¹⁰ guesses, or with a familiar edit, it&rsquo;s weak. Below 10¹⁴ it&rsquo;s predictable. Above that, and with
+        no word, pattern or leak found, I call it strong. Strong means my checks found nothing to use, and it is an estimate,
+        not a guarantee.
+      </p>
+      <p>
+        The times depend on the hash and hardware you pick. A fast hash like NTLM or MD5 on a big rig gets through billions of
+        guesses a second, so a password rated strong can still fall in seconds or hours if the site stored it that way. Very long times
+        are shown as rough numbers, like &ldquo;about 4 million years&rdquo;, and are only as good as the estimate behind
+        them.
       </p>
       <h2>How I get the times</h2>
       <p>

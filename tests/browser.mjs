@@ -7,6 +7,8 @@ import { readFileSync, mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
 const base = process.env.BASE || "http://localhost:3400";
 const csp = readFileSync("out/_headers", "utf8").match(/Content-Security-Policy: (.+)/)[1];
+assert.doesNotMatch(csp.match(/script-src [^;]+/)[0], /unsafe-inline/, "script-src still allows inline scripts");
+assert.match(csp, /script-src 'self' 'sha256-/);
 const shots = process.env.SHOTS || "../screens";
 mkdirSync(shots, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
@@ -30,6 +32,9 @@ async function context(options) {
   ctx.on("request", (req) => {
     if (req.url().startsWith(base)) log.same.push(req.url());
   });
+  await ctx.addInitScript(() =>
+    addEventListener("securitypolicyviolation", (e) => console.error("CSP violation: " + e.violatedDirective + " " + e.blockedURI)),
+  );
   const page = await ctx.newPage();
   page.setDefaultTimeout(15000);
   page.on("pageerror", (e) => log.errors.push(e.message));
@@ -43,7 +48,7 @@ async function leaks(page, secret) {
     (s) =>
       [
         location.href.includes(s) && "url",
-        document.title.replace("a password fall", "").includes(s) && "title",
+        document.title.replace("this password", "").includes(s) && "title",
         JSON.stringify(history.state ?? null).includes(s) && "history.state",
         JSON.stringify({ ...localStorage }).includes(s) && "localStorage",
         JSON.stringify({ ...sessionStorage }).includes(s) && "sessionStorage",
@@ -102,6 +107,7 @@ try {
       if (name === "summer") {
         await page.getByText("See everything").click();
         assert.equal(await page.locator("details[open] summary").textContent(), "For the technical");
+        await page.getByText(/^Sent [A-F0-9]{5}\. Got back /).waitFor();
         await page.getByLabel("Hash").selectOption({ label: "MD5" });
         await page.getByLabel("GPU").selectOption({ label: "eight RTX 5090s" });
         await page.getByRole("button", { name: "Copy command" }).click();
@@ -114,13 +120,13 @@ try {
       }
       await page.screenshot({ path: `${shots}/${width}-${name}.png`, fullPage: true });
       await page.goBack();
-      await page.locator("h1", { hasText: "How fast" }).waitFor();
+      await page.locator("h1", { hasText: "How safe" }).waitFor();
       assert.equal(await page.getByLabel("Password").inputValue(), "");
       await leaks(page, value);
     }
     // Show password resets when screen 1 comes back, by Check another or reload.
     const masked = async () => {
-      await page.locator("h1", { hasText: "How fast" }).waitFor();
+      await page.locator("h1", { hasText: "How safe" }).waitFor();
       assert.equal(await page.getByLabel("Password").getAttribute("type"), "password", "field shown after returning");
       assert.equal(await page.getByRole("button", { name: "Show password" }).getAttribute("aria-pressed"), "false");
     };
@@ -139,7 +145,7 @@ try {
     await page.getByRole("button", { name: "Check it" }).click();
     await page.locator("h1.verdict").waitFor();
     await page.reload();
-    await page.locator("h1", { hasText: "How fast" }).waitFor();
+    await page.locator("h1", { hasText: "How safe" }).waitFor();
     assert.equal(await page.getByLabel("Password").inputValue(), "");
     if (width === 390) {
       await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
@@ -190,6 +196,8 @@ try {
     await page.getByText("Not in known breaches").first().waitFor();
     await page.locator("summary", { hasText: "Why?" }).click();
     await page.getByText(/isn't in Have I Been Pwned/).waitFor();
+    await page.locator("summary", { hasText: "For the technical" }).click();
+    await page.getByText(/Blocklist: local lists pass, checked against English and the built-in lists only/).waitFor();
     await ctx.close();
     console.log("limited ok");
   }
@@ -215,6 +223,12 @@ try {
     await page.getByText("You're offline, so I couldn't check known breaches.").first().waitFor();
     await page.locator("summary", { hasText: "Why?" }).click();
     await page.getByText("commonly used password").first().waitFor();
+    await page.getByText("On common password lists attackers try first.").waitFor();
+    assert.equal(await page.getByText(/Seen \d+ times?|leaked from websites/).count(), 0, "local match claims a breach");
+    await page.locator("summary", { hasText: "For the technical" }).click();
+    await page.getByText("Nothing was sent.").waitFor();
+    assert.equal(await page.getByText(/^Sent /).count(), 0);
+    await page.getByText(/Blocklist: local lists fail/).waitFor();
     assert.equal(log.hibp.length, 0);
     assert.deepEqual(log.errors, []);
     await ctx.close();

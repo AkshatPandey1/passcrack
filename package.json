@@ -5,7 +5,7 @@
   "scripts": {
     "predev": "node scripts/dicts.mjs",
     "dev": "next dev",
-    "build": "node scripts/dicts.mjs && next build && node scripts/offline.mjs",
+    "build": "node scripts/dicts.mjs && next build && node scripts/offline.mjs && node scripts/csp.mjs",
     "start": "serve out",
     "pretest": "node scripts/dicts.mjs",
     "test": "node --import tsx --test tests/*.test.ts"

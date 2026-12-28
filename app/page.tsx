@@ -3,7 +3,7 @@ import { useRef, useEffect, useState, Fragment } from "react";
 import type { Result } from "../lib/audit";
 import { check, type Breach } from "../lib/hibp";
 import { hashes, gpus, rate, argon, online, perSecond } from "../lib/rates";
-import { crackTime, breachLine as lineFor, whyText, plain, type Status } from "../lib/report";
+import { crackTime, breachLine as lineFor, whyText, plain, listLine, sentLine, type Status } from "../lib/report";
 import { advice, sources, passkeys, reused, twoStep, type Advice, type Tip } from "../lib/advice";
 
 const steps = [
@@ -64,7 +64,6 @@ export default function Page() {
     [gpu, rig] = useState(0);
   const [r, result] = useState<Result>(),
     [b, breach] = useState<Breach>(),
-    [prefix, sent] = useState(""),
     [state, status] = useState<Status>(""),
     [ready, settle] = useState<"" | "full" | "limited">(""),
     [copy, copied] = useState(""),
@@ -91,12 +90,11 @@ export default function Page() {
       settle("");
       reveal(false);
       breach(undefined);
-      sent("");
       status("");
       copied("");
       say("");
       go("ask");
-      document.title = "PassCrack: how fast would a password fall?";
+      document.title = "PassCrack: how safe is this password?";
       // The field is a fresh element on screen 1, so it is already empty.
       requestAnimationFrame(() => input.current?.focus());
     };
@@ -121,7 +119,6 @@ export default function Page() {
     if (!value) return input.current?.focus();
     cancel.current();
     breach(undefined);
-    sent("");
     copied("");
     const ac = new AbortController(),
       version = id.current;
@@ -135,7 +132,7 @@ export default function Page() {
     if (!navigator.onLine) return status("offline");
     status("checking");
     try {
-      const data = await check(value, ac.signal, sent);
+      const data = await check(value, ac.signal, () => {});
       if (id.current === version) {
         breach(data);
         status("done");
@@ -160,11 +157,21 @@ export default function Page() {
   const kind = final ? which(final, hit) : "pattern";
   const log = final?.log ?? null;
   const time = (perSec: number | undefined) => crackTime(log, perSec, hit);
+  // A pass on the local lists counts only once every dictionary has loaded.
+  const blocklist = !final
+    ? ""
+    : final.listed
+      ? "local lists fail"
+      : ready === "full"
+        ? "local lists pass"
+        : ready === "limited"
+          ? "local lists pass, checked against English and the built-in lists only"
+          : "still checking the local lists";
 
   if (screen === "ask")
     return (
       <>
-        <h1>How fast would a password fall?</h1>
+        <h1>How safe is this password?</h1>
         <p className="intro">Type a password.</p>
         <div className="entry">
           <input
@@ -221,6 +228,7 @@ export default function Page() {
               I couldn&rsquo;t load the word lists for other languages, so this only checks English and the built-in lists.
             </p>
           )}
+          {listLine(final, hit) && <p>{listLine(final, hit)}</p>}
           <p>{breachLine}</p>
           <p>First, {advice[kind][0][0].replace(/^./, (c) => c.toLowerCase())}</p>
           <dl className="times">
@@ -357,24 +365,14 @@ export default function Page() {
             <p className="note">These are generic commands for each step. I can&rsquo;t tell which list a particular attacker has.</p>
 
             <h2>Breach check</h2>
-            <p>
-              The password was turned into a SHA-1 code. Only its first 5 characters were sent. Hundreds of other passwords share
-              them, so Have I Been Pwned can&rsquo;t tell which one you typed.
-            </p>
+            {state === "done" && b && (
+              <p>
+                The password was turned into a SHA-1 code. Only its first 5 characters were sent. Hundreds of other passwords
+                share them, so Have I Been Pwned can&rsquo;t tell which one you typed.
+              </p>
+            )}
             <p className="note">
-              {prefix ? (
-                <>
-                  Sent <code>{prefix}</code>.{" "}
-                </>
-              ) : (
-                "Nothing sent. "
-              )}
-              {b && (
-                <>
-                  Got back <code>{n(b.total)}</code> suffixes after removing padding.{" "}
-                </>
-              )}
-              {breachLine}
+              {sentLine(state, b)} {state === "checking" ? "" : breachLine}
             </p>
 
             <h2>Guesses</h2>
@@ -390,7 +388,7 @@ export default function Page() {
                       (zxcvbn alone: 10<sup>{final.zlog.toFixed(1)}</sup>)
                     </>
                   )}
-                  . Past 1,000 years at a given rate I stop putting a time on it.
+                  .
                 </>
               )}
             </p>
@@ -402,7 +400,7 @@ export default function Page() {
             <p>
               {final.length} characters. At least 15 when the password is the only thing you log in with (
               {final.length >= 15 ? "passes" : "fails"}), at least 8 with a second factor ({final.length >= 8 ? "passes" : "fails"}).
-              Blocklist: local lists {final.listed ? "fail" : "pass"}, breach data {b ? (hit ? "fails" : "passes") : "not checked"}.
+              Blocklist: {blocklist}, breach data {state === "done" && b ? (hit ? "fails" : "passes") : "not checked"}.
             </p>
 
             <h2>Cost per guess</h2>

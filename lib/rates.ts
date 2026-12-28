@@ -40,13 +40,12 @@ export function rate(hash: number, gpu: number) {
 // Guessing at a login page: zxcvbn's default for a site that never slows
 // anyone down. NIST SP 800-63B-4 caps failed attempts at 100 per account.
 export const online = 10;
-// Florencio, Herley and van Oorschot (2014): past about 10^14 guesses even an
-// offline attack is beyond what anyone tests.
-export const limit = 14;
-// Plain time for 10^log guesses at `perSecond`.
+// Plain time for 10^log guesses at `perSecond`. The maths stays in log10 so
+// very long inputs, past what a double holds, still give a readable number.
 export function duration(log: number, perSecond: number) {
-  const s = 10 ** log / perSecond;
-  if (s < 1) return "under a second";
+  if (!Number.isFinite(log) || !(perSecond > 0)) return "no estimate";
+  const ls = log - Math.log10(perSecond);
+  if (ls < 0) return "under a second";
   const units: [number, string][] = [
     [31536000, "year"],
     [86400, "day"],
@@ -54,21 +53,24 @@ export function duration(log: number, perSecond: number) {
     [60, "minute"],
     [1, "second"],
   ];
-  const [size, unit] = units.find(([u]) => s >= u)!;
-  const n = s / size;
-  if (unit === "year" && n >= 1000) {
+  const [size, unit] = units.find(([u]) => ls >= Math.log10(u))!;
+  const ln = ls - Math.log10(size);
+  if (unit === "year" && ln >= 3) {
     // Big times as numbers people can read: thousand to trillion in words, beyond that powers of ten.
-    const scales: [number, string][] = [[1e12, "trillion"], [1e9, "billion"], [1e6, "million"], [1e3, "thousand"]];
-    if (n < 1e15) {
+    if (ln < 15) {
+      const n = 10 ** ln;
+      const scales: [number, string][] = [[1e12, "trillion"], [1e9, "billion"], [1e6, "million"], [1e3, "thousand"]];
       const [v, w] = scales.find(([x]) => n >= x)!;
       const m = n / v;
       return "about " + Number(m < 10 ? m.toFixed(0) : m.toPrecision(2)).toLocaleString("en-US") + " " + w + " years";
     }
-    const e = Math.floor(Math.log10(n));
-    const lead = Math.round(n / 10 ** e);
+    let e = Math.floor(ln),
+      lead = Math.round(10 ** (ln - e));
+    if (lead === 10) (lead = 1), e++;
     const sup = String(e).replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[+d]);
     return "about " + (lead === 1 ? "" : lead + " × ") + "10" + sup + " years";
   }
+  const n = 10 ** ln;
   const rounded = n < 10 ? Math.round(n) : Number(n.toPrecision(2));
   return "about " + rounded.toLocaleString("en-US") + " " + unit + (rounded === 1 ? "" : "s");
 }
