@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { hand } from "../lib/handoff";
 function sample(words: string[]) {
@@ -14,25 +14,47 @@ export default function Generator() {
   const router = useRouter();
   const [n, setN] = useState(6),
     [sep, setSep] = useState(" "),
-    [phrase, setPhrase] = useState(""),
+    // The phrase on screen and the word count it was made with, kept together
+    // so the bits shown always describe the phrase shown.
+    [shown, setShown] = useState({ phrase: "", words: 0 }),
+    [loading, setLoading] = useState(false),
     [error, setError] = useState(false),
     [copied, setCopied] = useState("");
+  // Each press or settings change gets a new number. A slow list load that
+  // finishes after a newer one, or after the settings changed, is dropped.
+  const request = useRef(0);
+  const phrase = shown.phrase;
+  const bits = (phrase ? shown.words : n) * Math.log2(7776);
+  const clear = () => {
+    request.current++;
+    setShown({ phrase: "", words: 0 });
+    setLoading(false);
+  };
   async function generate() {
+    const mine = ++request.current,
+      words = n,
+      join = sep;
+    setLoading(true);
     try {
       const res = await fetch("/eff.txt");
-      const words = (await res.text()).trim().split(/\r?\n/);
-      if (!res.ok || words.length !== 7776 || new Set(words).size !== 7776)
+      const list = (await res.text()).trim().split(/\r?\n/);
+      if (!res.ok || list.length !== 7776 || new Set(list).size !== 7776)
         throw Error();
-      setPhrase(Array.from({ length: n }, () => sample(words)).join(sep));
+      if (mine !== request.current) return;
+      setShown({ phrase: Array.from({ length: words }, () => sample(list)).join(join), words });
       setCopied("");
       setError(false);
     } catch {
-      setPhrase("");
+      if (mine !== request.current) return;
+      setShown({ phrase: "", words: 0 });
       setError(true);
+    } finally {
+      if (mine === request.current) setLoading(false);
     }
   }
+  // data-keep tells Register not to reload while a phrase is shown or being made.
   return (
-    <>
+    <div data-keep={phrase || loading ? "" : undefined}>
       <p className="intro">
         I pick each word independently from the{" "}
         <a href="https://www.eff.org/deeplinks/2016/07/new-wordlists-random-passphrases">
@@ -47,7 +69,7 @@ export default function Generator() {
             value={n}
             onChange={(e) => {
               setN(+e.target.value);
-              setPhrase("");
+              clear();
             }}
           >
             {[4, 5, 6, 7, 8].map((i) => (
@@ -61,7 +83,7 @@ export default function Generator() {
             value={sep}
             onChange={(e) => {
               setSep(e.target.value);
-              setPhrase("");
+              clear();
             }}
           >
             <option value=" ">Space</option>
@@ -73,7 +95,7 @@ export default function Generator() {
         <button onClick={generate}>Generate</button>
       </div>
       <p className="note">
-        {n} × log₂(7,776) = {(n * Math.log2(7776)).toFixed(1)} bits. About 12.9
+        {phrase ? shown.words : n} × log₂(7,776) = {bits.toFixed(1)} bits. About 12.9
         bits per word.
       </p>
       {error && <p>I couldn’t load the word list.</p>}
@@ -102,6 +124,6 @@ export default function Generator() {
           </button>
         </>
       )}
-    </>
+    </div>
   );
 }

@@ -5,6 +5,7 @@
 import { chromium } from "playwright";
 import { readFileSync, mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 const base = process.env.BASE || "http://localhost:3400";
 const csp = readFileSync("out/_headers", "utf8").match(/Content-Security-Policy: (.+)/)[1];
 assert.doesNotMatch(csp.match(/script-src [^;]+/)[0], /unsafe-inline/, "script-src still allows inline scripts");
@@ -214,6 +215,24 @@ try {
       for (const k of await caches.keys()) n += (await (await caches.open(k)).keys()).length;
       return n > 30;
     });
+    // An online page load comes from the network but is not saved, so the cache keeps
+    // the HTML that install stored beside its own assets.
+    const fresh = async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, headers: { ...res.headers(), "content-security-policy": csp, "x-fresh": "1" } });
+    };
+    await ctx.route(base + "/", fresh);
+    assert.equal((await page.reload()).headers()["x-fresh"], "1", "page load did not come from the network");
+    const saved = await page.evaluate(async () => {
+      const out = [];
+      for (const k of await caches.keys()) {
+        const res = await (await caches.open(k)).match("/");
+        if (res) out.push(res.headers.get("x-fresh"));
+      }
+      return out;
+    });
+    assert.deepEqual(saved, [null], "a page load was written to the cache");
+    await ctx.unroute(base + "/", fresh);
     await ctx.setOffline(true);
     await page.reload();
     await page.getByLabel("Password").fill("wojiushiwo");
@@ -233,6 +252,109 @@ try {
     assert.deepEqual(log.errors, []);
     await ctx.close();
     console.log("offline ok");
+  }
+  // Passphrase: a slow list load started at 4 words, then 8 chosen, shows nothing stale.
+  {
+    const { ctx, page, log } = await context({ serviceWorkers: "block" });
+    let slow = true;
+    await ctx.route(base + "/eff.txt", async (route) => {
+      if (slow) {
+        slow = false;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      await route.fallback();
+    });
+    await page.goto(base + "/passphrase/");
+    const words = page.locator("select").first();
+    await words.selectOption("4");
+    await page.getByText("Generate", { exact: true }).click();
+    await words.selectOption("8");
+    await page.waitForTimeout(2500);
+    assert.equal(slow, false, "list load was not delayed");
+    assert.equal(await page.locator("p.lead").count(), 0, "stale phrase shown");
+    await page.getByText("8 × log₂(7,776) = 103.4 bits.").waitFor();
+    await page.getByText("Generate", { exact: true }).click();
+    assert.equal((await page.locator("p.lead").textContent()).split(" ").length, 8);
+    await page.getByText("8 × log₂(7,776) = 103.4 bits.").waitFor();
+    assert.deepEqual(log.errors, []);
+    await ctx.close();
+    console.log("generator race ok");
+  }
+
+  // The scoring worker fails (its bootstrap script throws): the result says so, Check another works, and a new worker scores.
+  {
+    const { ctx, page } = await context({ serviceWorkers: "block" });
+    const broken = (route) =>
+      setTimeout(
+        () => route.fulfill({ contentType: "text/javascript", headers: { "cache-control": "no-store" }, body: "throw Error('test')" }),
+        1000,
+      );
+    await ctx.route("**/turbopack-worker-*.js", broken);
+    await page.goto(base + "/");
+    await page.getByLabel("Password").fill("Summer2024!");
+    await page.keyboard.press("Enter");
+    await page.locator("h1.verdict", { hasText: "Not scored." }).waitFor();
+    await page.getByText("Local analysis stopped").waitFor();
+    await page.getByRole("status").filter({ hasText: /^Not scored\. Not in known breaches/ }).waitFor();
+    await ctx.unroute("**/turbopack-worker-*.js", broken);
+    await page.getByRole("button", { name: "Check another" }).click();
+    await page.locator("h1", { hasText: "How safe" }).waitFor();
+    await page.getByLabel("Password").fill("Summer2024!");
+    await page.keyboard.press("Enter");
+    await page.locator("h1.verdict", { hasText: "Weak" }).waitFor();
+    await ctx.close();
+    console.log("worker failure ok");
+  }
+
+  // A value set without an input event, as some password managers do, is scored on Check it.
+  {
+    const { ctx, page, log } = await context({ serviceWorkers: "block" });
+    const strong = "Jk8#pQ6!zR2@tN9^xB4%";
+    const prefix = createHash("sha1").update(strong).digest("hex").slice(0, 5).toUpperCase();
+    const set = (v) => page.getByLabel("Password").evaluate((el, v) => (el.value = v), v);
+    await page.goto(base + "/");
+    await set(strong);
+    await page.getByRole("button", { name: "Check it" }).click();
+    await page.locator("h1.verdict", { hasText: "Strong" }).waitFor();
+    await page.getByText("Not in known breaches.").first().waitFor();
+    assert.ok(log.hibp.at(-1).endsWith(prefix));
+    await page.goBack();
+    // Typed first, then replaced without an event: the verdict is for the replacement.
+    await page.getByLabel("Password").fill("password");
+    await page.waitForTimeout(800);
+    await set(strong);
+    await page.getByRole("button", { name: "Check it" }).click();
+    await page.locator("h1.verdict", { hasText: "Strong" }).waitFor();
+    await page.getByText("Not in known breaches.").first().waitFor();
+    assert.equal(await page.locator("h1.verdict").textContent(), "Strong.");
+    assert.ok(log.hibp.at(-1).endsWith(prefix));
+    await leaks(page, strong);
+    await ctx.close();
+    console.log("eventless value ok");
+  }
+
+  // A new service worker taking over reloads an idle page but not one showing a passphrase.
+  {
+    const { ctx, page } = await context({ serviceWorkers: "allow" });
+    await page.goto(base + "/passphrase/");
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await page.reload();
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    const swap = () =>
+      page.evaluate(() => {
+        window.mark = 1;
+        setTimeout(() => navigator.serviceWorker.dispatchEvent(new Event("controllerchange")));
+      });
+    await Promise.all([page.waitForEvent("load"), swap()]);
+    assert.equal(await page.evaluate(() => window.mark), undefined, "idle page did not reload");
+    await page.getByText("Generate", { exact: true }).click();
+    const phrase = await page.locator("p.lead").textContent();
+    await swap();
+    await page.waitForTimeout(1500);
+    assert.equal(await page.evaluate(() => window.mark), 1, "reloaded with a phrase on screen");
+    assert.equal(await page.locator("p.lead").textContent(), phrase);
+    await ctx.close();
+    console.log("update deferred ok");
   }
   console.log("Browser checks passed");
 } finally {

@@ -68,32 +68,45 @@ export default function Page() {
     [state, status] = useState<Status>(""),
     [ready, settle] = useState<"" | "full" | "limited">(""),
     [copy, copied] = useState(""),
-    [failed, fail] = useState(false),
-    [announce, say] = useState("");
+    [failed, fail] = useState(false);
 
   useEffect(() => {
-    const w = new Worker(new URL("../lib/meter.worker.ts", import.meta.url));
-    worker.current = w;
-    w.onmessage = (e) => {
-      if (e.data.id !== id.current) return;
-      result(e.data.result);
-      settle(e.data.full ? "full" : e.data.limited ? "limited" : "");
+    // The worker fires "error" when something goes wrong inside it
+    // (https://developer.mozilla.org/en-US/docs/Web/API/Worker/error_event). Treat that as fatal:
+    // stop it, say so on either screen, and start a new one on the next Check another.
+    const spawn = () => {
+      const w = new Worker(new URL("../lib/meter.worker.ts", import.meta.url));
+      worker.current = w;
+      w.onmessage = (e) => {
+        if (e.data.id !== id.current) return;
+        result(e.data.result);
+        settle(e.data.full ? "full" : e.data.limited ? "limited" : "");
+      };
+      w.onerror = () => {
+        w.terminate();
+        if (worker.current !== w) return;
+        worker.current = null;
+        fail(true);
+      };
     };
-    w.onerror = () => fail(true);
+    spawn();
     // A reload or a deep link never shows an old result: there is none to show.
     if (history.state?.passcrack) history.replaceState(null, "");
     const back = () => {
       cancel.current();
       id.current++;
       // Drop the last value the worker holds and hide the field again.
-      w.postMessage({ id: id.current, value: "" });
+      if (worker.current) worker.current.postMessage({ id: id.current, value: "" });
+      else {
+        spawn();
+        fail(false);
+      }
       result(undefined);
       settle("");
       reveal(false);
       breach(undefined);
       status("");
       copied("");
-      say("");
       go("ask");
       document.title = "PassCrack: how safe is this password?";
       // The field is a fresh element on screen 1, so it is already empty.
@@ -110,7 +123,8 @@ export default function Page() {
     return () => {
       removeEventListener("popstate", back);
       cancel.current();
-      w.terminate();
+      worker.current?.terminate();
+      worker.current = null;
     };
   }, []);
 
@@ -125,6 +139,10 @@ export default function Page() {
   async function submit() {
     const value = input.current?.value ?? "";
     if (!value) return input.current?.focus();
+    // Score the exact value being checked. A password manager or script can set the field
+    // without an input event (https://developer.mozilla.org/en-US/docs/Web/API/Element/input_event),
+    // so the last onChange score may belong to another value, or there may be none.
+    update(value);
     cancel.current();
     breach(undefined);
     copied("");
@@ -172,12 +190,15 @@ export default function Page() {
   const hit = !!b?.count,
     step = hit ? 0 : (final?.step ?? -1),
     grade = final && (hit ? "Weak" : final.grade);
-  useEffect(() => {
-    if (screen === "result" && grade) say(grade + ".");
-  }, [screen, grade]);
   const speed = rate(target, gpu),
     argonOn = hashes[target][1] === 34000;
   const breachLine = lineFor(state, b, grade === "Strong");
+  // Read out by the polite live region: the verdict, then how the breach check ended. Never the password.
+  const stopped = failed && !final;
+  const announce =
+    screen !== "result"
+      ? ""
+      : [stopped ? "Not scored." : grade ? grade + "." : "", state && state !== "checking" ? breachLine : ""].filter(Boolean).join(" ");
   const reason = !final ? "" : hit ? "It is on lists of leaked passwords, so it would be one of the first guesses." : final.why;
   const kind = final ? which(final, hit) : "pattern";
   const log = final?.log ?? null;
@@ -201,6 +222,7 @@ export default function Page() {
         <div className="entry">
           <input
             aria-label="Password"
+            aria-describedby="sample-note"
             ref={input}
             type={show ? "text" : "password"}
             name="passcrack-sample"
@@ -227,7 +249,7 @@ export default function Page() {
         <button className="go" onClick={submit}>
           Check it
         </button>
-        <p className="note">
+        <p className="note" id="sample-note">
           Use an example, not a password you use. Nothing you type is saved or sent to me. When you press Check it, only the first 5 characters of a code made from
           it go to Have I Been Pwned, and the rest is matched here. Want proof? After your first visit, turn off Wi-Fi and
           reload: everything except the breach check still works.
@@ -242,9 +264,9 @@ export default function Page() {
         {announce}
       </div>
       <h1 className="verdict" ref={heading} tabIndex={-1}>
-        {grade ? grade + "." : "Checking."}
+        {grade ? grade + "." : stopped ? "Not scored." : "Checking."}
       </h1>
-      {r && !final && <p className="lead">Checking more languages…</p>}
+      {r && !final && !failed && <p className="lead">Checking more languages…</p>}
       {final && (
         <>
           <p className="lead">{reason}</p>
@@ -459,7 +481,15 @@ export default function Page() {
         </>
       )}
       {!r && !failed && <p className="lead">Scoring it here in your browser.</p>}
-      {failed && <p>Local analysis is unavailable in this browser.</p>}
+      {stopped && (
+        <>
+          <p className="lead">Local analysis stopped in this browser before it finished, so I can&rsquo;t score this one.</p>
+          {state && state !== "checking" && <p>{breachLine}</p>}
+          <p className="actions">
+            <button onClick={() => history.back()}>Check another</button>
+          </p>
+        </>
+      )}
     </>
   );
 }
