@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { audit } from "./full";
-import { crackTime, whyText, listLine, sentLine, breachLine } from "../lib/report";
+import { crackTime, whyText, listLine, sentLine, breachLine, failedStatus } from "../lib/report";
 import { duration, rate, hashes, gpus, online } from "../lib/rates";
 
 const clean = { prefix: "5BAA6", total: 800, count: 0 },
@@ -48,4 +48,13 @@ test("very long inputs still get a readable time", () => {
   assert.doesNotMatch(crackTime(audit(s).log, online, false), /NaN|Infinity/);
   const long = audit("a".repeat(300));
   assert.equal(crackTime(long.log, online, false), "No estimate.", "unrated inputs keep their own text");
+});
+
+test("a lookup that started is never reported as nothing sent", () => {
+  assert.equal(failedStatus(true, false), "failed");
+  assert.equal(failedStatus(true, true), "failed");
+  assert.equal(failedStatus(false, true), "failed");
+  assert.equal(failedStatus(false, false), "offline");
+  assert.notEqual(sentLine(failedStatus(true, false), undefined), "Nothing was sent.");
+  assert.equal(sentLine(failedStatus(false, false), undefined), "Nothing was sent.");
 });

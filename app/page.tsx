@@ -3,7 +3,7 @@ import { useRef, useEffect, useState, Fragment } from "react";
 import type { Result } from "../lib/audit";
 import { check, type Breach } from "../lib/hibp";
 import { hashes, gpus, rate, argon, online, perSecond } from "../lib/rates";
-import { crackTime, breachLine as lineFor, whyText, plain, listLine, sentLine, type Status } from "../lib/report";
+import { crackTime, breachLine as lineFor, whyText, plain, listLine, sentLine, failedStatus, type Status } from "../lib/report";
 import { advice, sources, passkeys, reused, twoStep, type Advice, type Tip } from "../lib/advice";
 
 const steps = [
@@ -131,14 +131,17 @@ export default function Page() {
     requestAnimationFrame(() => heading.current?.focus());
     if (!navigator.onLine) return status("offline");
     status("checking");
+    let started = false;
     try {
-      const data = await check(value, ac.signal, () => {});
+      const data = await check(value, ac.signal, () => {
+        started = true;
+      });
       if (id.current === version) {
         breach(data);
         status("done");
       }
     } catch {
-      if (id.current === version && !ac.signal.aborted) status(navigator.onLine ? "failed" : "offline");
+      if (id.current === version && !ac.signal.aborted) status(failedStatus(started, navigator.onLine));
     }
   }
 

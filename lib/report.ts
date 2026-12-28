@@ -6,6 +6,12 @@ import type { Result } from "./audit";
 
 export type Status = "" | "checking" | "done" | "offline" | "failed";
 
+// After a lookup throws: "offline" means nothing was sent, so it only applies
+// when the request never started. Once the prefix may be out, it's a failure.
+export function failedStatus(started: boolean, online: boolean): Status {
+  return started || online ? "failed" : "offline";
+}
+
 // Plain reasons, one per step, for people who don't work in security.
 export const plain = [
   "Attackers keep lists of the passwords and words people use most. The first thing anyone tries is every entry on those lists, because it costs almost nothing. This one is on them.",
