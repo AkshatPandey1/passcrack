@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { crackTime, whyText, leakNote, breachLine } from "../lib/report";
+import { crackTime, whyText, leakNote, breachLine, strongNote } from "../lib/report";
 import { rate, hashes, gpus, online } from "../lib/rates";
 import { audit } from "../lib/audit";
 import { meter, type Reply } from "../lib/meter";
@@ -46,7 +46,9 @@ test("Why only says no leak after a lookup that found none", () => {
   const clean = whyText(strong, "done", { prefix: "ABCDE", total: 800, count: 0 }, t);
   assert.match(clean, /isn't in Have I Been Pwned/);
   assert.match(clean, /takes about 38 seconds/);
-  assert.match(clean, /estimate, not a guarantee/);
+  assert.doesNotMatch(clean, /doesn't make it strong/);
+  assert.match(strongNote, /estimate .*not a guarantee/);
+  assert.equal(breachLine("done", { prefix: "ABCDE", total: 800, count: 0 }, true), "Not in known breaches.");
   assert.doesNotMatch(clean, /longer than anyone can test/);
   assert.match(whyText(strong, "done", { prefix: "ABCDE", total: 800, count: 12 }, t), /seen it 12 times/);
   assert.equal(breachLine("checking", { prefix: "ABCDE", total: 1, count: 0 }), "Checking known breaches.");

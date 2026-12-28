@@ -3,7 +3,7 @@ import { useRef, useEffect, useState, Fragment } from "react";
 import type { Result } from "../lib/audit";
 import { check, type Breach } from "../lib/hibp";
 import { hashes, gpus, rate, argon, online, perSecond } from "../lib/rates";
-import { crackTime, breachLine as lineFor, whyText, plain, listLine, sentLine, failedStatus, type Status } from "../lib/report";
+import { crackTime, breachLine as lineFor, strongNote, whyText, plain, listLine, sentLine, failedStatus, type Status } from "../lib/report";
 import { advice, sources, passkeys, reused, twoStep, type Advice, type Tip } from "../lib/advice";
 
 const steps = [
@@ -169,7 +169,7 @@ export default function Page() {
   }, [screen, grade]);
   const speed = rate(target, gpu),
     argonOn = hashes[target][1] === 34000;
-  const breachLine = lineFor(state, b);
+  const breachLine = lineFor(state, b, grade === "Strong");
   const reason = !final ? "" : hit ? "It is on lists of leaked passwords, so it would be one of the first guesses." : final.why;
   const kind = final ? which(final, hit) : "pattern";
   const log = final?.log ?? null;
@@ -240,6 +240,7 @@ export default function Page() {
       {final && (
         <>
           <p className="lead">{reason}</p>
+          {grade === "Strong" && <p className="note">{strongNote}</p>}
           {ready === "limited" && (
             <p className="note">
               I couldn&rsquo;t load the word lists for other languages, so this only checks English and the built-in lists.

@@ -98,7 +98,7 @@ try {
         console.log((await page.locator("main").innerText()).slice(-900), log.errors, log.same.filter((u) => u.includes("dicts")).length);
         throw e;
       });
-      await page.getByText(/Seen 12 times|Not in known breaches\. That doesn't make it strong\./).first().waitFor();
+      await page.getByText(/Seen 12 times|Not in known breaches\./).first().waitFor();
       assert.equal(log.hibp.length, before + 1, "one request per Check");
       assert.equal(await page.evaluate(() => document.activeElement?.classList.contains("verdict")), true, "focus on verdict");
       await page.getByRole("status").filter({ hasText: grade }).waitFor();

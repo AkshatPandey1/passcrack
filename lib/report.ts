@@ -42,12 +42,15 @@ export function crackTime(log: number | null, perSec: number | undefined, hit: b
   return cap(duration(log, perSec)) + ".";
 }
 
-export function breachLine(state: Status, b: Breach | undefined) {
+// Shown right under a Strong verdict.
+export const strongNote = "Strong is an estimate from patterns and word lists, not a guarantee.";
+
+export function breachLine(state: Status, b: Breach | undefined, strong = false) {
   if (state === "checking") return "Checking known breaches.";
   if (state === "offline") return "You're offline, so I couldn't check known breaches.";
   if (state === "failed") return "I couldn't reach the breach list, so this is from patterns only.";
   if (state === "done" && b)
-    return b.count ? "Seen " + n(b.count) + (b.count === 1 ? " time" : " times") + " in known breaches." : "Not in known breaches. That doesn't make it strong.";
+    return b.count ? "Seen " + n(b.count) + (b.count === 1 ? " time" : " times") + " in known breaches." : strong ? "Not in known breaches." : "Not in known breaches. That doesn't make it strong.";
   return "";
 }
 
@@ -68,11 +71,13 @@ export function sentLine(state: Status, b: Breach | undefined) {
 
 // What the Why text may say about leaks. Only a finished lookup with zero
 // matches counts as "not found".
-export function leakNote(state: Status, b: Breach | undefined) {
+export function leakNote(state: Status, b: Breach | undefined, strong = false) {
   if (state === "done" && b)
     return b.count
       ? "Have I Been Pwned has seen it " + n(b.count) + (b.count === 1 ? " time" : " times") + " in breaches."
-      : "It isn't in Have I Been Pwned's breach data, though that alone doesn't make it strong.";
+      : strong
+        ? "It isn't in Have I Been Pwned's breach data."
+        : "It isn't in Have I Been Pwned's breach data, though that alone doesn't make it strong.";
   if (state === "offline") return "You're offline, so I couldn't check whether it has leaked.";
   if (state === "failed") return "I couldn't reach the breach list, so I don't know whether it has leaked.";
   return "The breach check is still running.";
@@ -80,7 +85,7 @@ export function leakNote(state: Status, b: Breach | undefined) {
 
 // The Why paragraph. `time` is the stolen-list time for the selected hash and hardware.
 export function whyText(r: Result, state: Status, b: Breach | undefined, time: string) {
-  const leak = leakNote(state, b);
+  const leak = leakNote(state, b, r.grade === "Strong");
   if (state === "done" && b?.count) return breachedWhy + " " + leak;
   if (r.kind === "unrated") return unratedWhy + " " + leak;
   if (r.step >= 0) return plain[r.step];
@@ -92,7 +97,6 @@ export function whyText(r: Result, state: Status, b: Breach | undefined, time: s
     "I couldn't find a word or a pattern in it. " +
     leak +
     " To guess it, someone would most likely have to try combinations one at a time." +
-    guess +
-    " Strong is my estimate, not a guarantee."
+    guess
   );
 }
