@@ -368,7 +368,8 @@ export default function Page() {
             {state === "done" && b && (
               <p>
                 The password was turned into a SHA-1 code. Only its first 5 characters were sent. Hundreds of other passwords
-                share them, so Have I Been Pwned can&rsquo;t tell which one you typed.
+                share them, so the prefix alone doesn&rsquo;t show which one you typed. Have I Been Pwned still sees your IP
+                address, as any website would.
               </p>
             )}
             <p className="note">
