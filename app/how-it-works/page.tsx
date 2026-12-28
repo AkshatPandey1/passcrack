@@ -25,6 +25,11 @@ export default function Guide() {
         typed. The password never goes into the address bar, the page title, browser history or storage. Going back or
         reloading clears it.
       </p>
+      <p>
+        Offline use starts once the first visit has finished saving the page and word lists, which usually takes a few
+        seconds. Until then, or if saving fails, it needs a connection, and the browser tries again on the next visit.
+        When you&rsquo;re online, pages always load the latest version.
+      </p>
       <h2>What it recognises</h2>
       <p>
         <a href="https://www.usenix.org/conference/usenixsecurity16/technical-sessions/presentation/wheeler">zxcvbn</a> splits

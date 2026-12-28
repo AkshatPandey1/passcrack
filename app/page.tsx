@@ -229,8 +229,8 @@ export default function Page() {
         </button>
         <p className="note">
           Nothing you type is saved or sent to me. When you press Check it, only the first 5 characters of a code made from
-          it go to Have I Been Pwned, and the rest is matched here. Want proof? Turn off Wi-Fi: everything except the breach
-          check still works.
+          it go to Have I Been Pwned, and the rest is matched here. Want proof? After your first visit, turn off Wi-Fi and
+          reload: everything except the breach check still works.
         </p>
         {failed && <p>Local analysis is unavailable in this browser.</p>}
       </>
