@@ -41,7 +41,7 @@ function emit(name, body) {
   const gz = gzipSync(text, { level: 9 }).length;
   total += gz;
   files.push(file);
-  const n = Object.values(body.dictionary ?? {}).flat().length;
+  const n = Object.values(body.dictionary ?? {}).flat().length || (body.phrases ?? body.quotes ?? body.proverbs ?? body.sayings ?? body.emoji ?? body.words ?? []).length;
   console.log(name.padEnd(10), String(n).padStart(7), "entries", (gz / 1024).toFixed(0).padStart(5), "KB gz");
 }
 
@@ -76,6 +76,51 @@ emit("names-in", { dictionary: { "names-in": clean(lines("data/names-in.txt")) }
 emit("hinglish", {
   license: "CC BY-SA 4.0. Derived from the Dakshina dataset (Google Research, CC BY-SA 4.0) and Aksharantar (AI4Bharat, CC BY 4.0). See /how-it-works/.",
   words: lines("data/hinglish.txt"),
+});
+
+// Common English phrases: the 3-word Wikipedia phrases from the CMU data-driven
+// password meter (Ur et al., CHI 2017), spaces stripped. Apache-2.0, see
+// data/README.md. One sorted list, so gzip packs it well.
+emit("phrases", {
+  license:
+    "Apache-2.0, full text at /licenses/Apache-2.0.txt. From example/dictionary-phrases-compressed.txt in github.com/cupslab/password_meter, decompressed, no other change. Copyright 2017-2021 by Felicia Alfieri, Maung Aung, Lujo Bauer, Nicolas Christin, Jessica Colnago, Lorrie Faith Cranor, Henry Dixon, Pardis Emami Naeini, Hana Habib, Noah Johnson, William Melicher, Michael Stroucken, Josh Tan, and Blase Ur.",
+  phrases: lines("data/phrases.txt"),
+});
+
+// Emoji ranked by how often they appear in tweets, from the Emoji Sentiment
+// Ranking 1.0 (Kralj Novak et al., PLOS ONE 2015), CC BY-SA 4.0, so this file
+// ships on its own like the Hindi list.
+emit("emoji", {
+  license:
+    "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). From the Emoji Sentiment Ranking 1.0 by Petra Kralj Novak, Jasmina Smailovic, Borut Sluban and Igor Mozetic (PLOS ONE 2015), http://hdl.handle.net/11356/1048. Modified: emoji column only, in file order (by Occurrences).",
+  emoji: lines("data/emoji.txt"),
+});
+
+// Shakespeare lines from Bartlett's Familiar Quotations, 9th edition, 1905
+// (public domain, Project Gutenberg #27889), see scripts/fetch-quotes.mjs.
+emit("quotes", {
+  license: "Public domain. Shakespeare lines from John Bartlett, Familiar Quotations, 9th edition, 1905. See /how-it-works/.",
+  quotes: lines("data/quotes.txt"),
+});
+
+// Proverbial phrases from Wikipedia's "List of proverbial phrases",
+// revision 1392169211, CC BY-SA 4.0, so this file ships on its own.
+emit("proverbs", {
+  license:
+    "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). From the Wikipedia article List of proverbial phrases, revision 1392169211, by Wikipedia contributors. Modified: phrase text only, origins and notes removed.",
+  proverbs: lines("data/proverbs.txt"),
+});
+
+// A few hand-picked phrases whose wide use is documented, see data/sayings.txt.
+// (a|b) is a choice and [x] optional; each line expands to every variant.
+const expand = (t) => {
+  const m = t.match(/\(([^()]*)\)|\[([^\[\]]*)\]/);
+  if (!m) return [t.replace(/\s+/g, " ").trim()];
+  const opts = m[1] !== undefined ? m[1].split("|") : [m[2], ""];
+  return opts.flatMap((o) => expand(t.slice(0, m.index) + o + t.slice(m.index + m[0].length)));
+};
+emit("sayings", {
+  sayings: [...new Set(lines("data/sayings.txt").filter((l) => !l.startsWith("#")).flatMap(expand))],
 });
 
 writeFileSync("lib/dicts.json", JSON.stringify(files) + "\n");

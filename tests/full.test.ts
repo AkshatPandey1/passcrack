@@ -27,14 +27,28 @@ test("random 12 characters: at most 2% below Strong", () => {
   for (let k = 0; k < 500; k++) if (audit(rnd(12)).grade !== "Strong") below++;
   assert.ok(below <= 10, below + " of 500");
 });
-test("EFF phrases of 4 to 6 words are Strong passphrases with no step", () => {
+test("EFF phrases of 5 or 6 words are Strong passphrases with no step", () => {
   for (let k = 0; k < 150; k++) {
-    const v = phrase(4 + (k % 3), [" ", "-", " "][k % 3]);
+    const v = phrase(5 + (k % 2), [" ", "-", " "][k % 3]);
     const r = audit(v);
     assert.equal(r.grade, "Strong", v);
     assert.equal(r.step, -1, v);
     assert.equal(r.kind, "passphrase", v);
   }
+});
+// Four EFF words top out at 10^15.6 guesses, so a draw of very common words can
+// price just under 10^14 for an attacker who guesses common words first. EFF
+// recommends six words (https://www.eff.org/deeplinks/2016/07/new-wordlists-random-passphrases).
+test("EFF phrases of 4 words are never Weak and almost always Strong", () => {
+  let below = 0;
+  for (let k = 0; k < 150; k++) {
+    const v = phrase(4, [" ", "-", " "][k % 3]);
+    const r = audit(v);
+    assert.notEqual(r.grade, "Weak", v);
+    if (r.grade !== "Strong") below++;
+    else assert.equal(r.kind, "passphrase", v);
+  }
+  assert.ok(below <= 3, below + " of 150");
 });
 
 // Prototype cases (step, all Weak).

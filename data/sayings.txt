@@ -1,0 +1,37 @@
+# Hand-picked phrases whose wide use is documented at the source named above
+# each group. Small on purpose. (a|b) is a choice and [x] is optional;
+# scripts/dicts.mjs expands them. Matching ignores case, spaces, punctuation
+# and Arabic vowel marks.
+
+# Basmala: said before everyday actions and at the start of 113 of the
+# Quran's 114 chapters. https://en.wikipedia.org/wiki/Basmala
+بسم الله الرحمن الرحيم
+bismillah ir rahman ir rahim
+bismillahirrahmanirrahim
+
+# Alhamdulillah: "frequently used by Muslims of every background" and by
+# non-Muslim Arabic speakers. https://en.wikipedia.org/wiki/Alhamdulillah
+الحمد لله
+alhamdulillah
+
+# "I love you" in Arabic, a Wiktionary phrasebook entry.
+# https://en.wiktionary.org/wiki/%D8%A3%D8%AD%D8%A8%D9%83
+[انا] احبك
+[انا] احبك يا حبيبي
+[انا] احبك يا حبيبتي
+
+# "I love you" in Hindi as listed by HindiPod101, with the man's and woman's
+# verb forms and the usual Latin spellings.
+# https://www.hindipod101.com/blog/2021/08/26/hindi-love-phrases/
+main (tumse|tumhe|tumko|aapse|tujhse) [bahut] (pyar|pyaar) (karta|karti) (hoon|hun|hu)
+main (tumhe|tumhen) miss (karta|karti) (hoon|hun|hu)
+tum meri zindagi ho
+
+# Carpe diem, "usually translated 'seize the day'". https://en.wikipedia.org/wiki/Carpe_diem
+carpe diem [seize the day]
+seize the day
+
+# Nietzsche's aphorism, the hook of a Billboard Hot 100 number one.
+# https://en.wikipedia.org/wiki/Stronger_(What_Doesn%27t_Kill_You)
+what (doesnt|does not) kill (you|me|us) makes (you|me|us) stronger
+that which (doesnt|does not) kill (you|me|us) makes (you|me|us) stronger

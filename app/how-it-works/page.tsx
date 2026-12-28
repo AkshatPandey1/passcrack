@@ -20,7 +20,7 @@ export default function Guide() {
         discard entries with a zero count and compare the suffixes here. The service sees your IP address and the prefix.
       </p>
       <p>
-        After your first keystroke the worker also fetches word lists from this site, about 1 MB compressed, once. They come
+        After your first keystroke the worker also fetches word lists from this site, about 3.0 MB compressed, once. They come
         from the same address as the page, the service worker keeps them for offline use, and the request carries nothing you
         typed. The password never goes into the address bar, the page title, browser history or storage. Going back or
         reloading clears it.
@@ -35,8 +35,30 @@ export default function Guide() {
         <a href="https://www.usenix.org/conference/usenixsecurity16/technical-sessions/presentation/wheeler">zxcvbn</a> splits
         the password into words, names, dates, repeats, sequences and keyboard walks. I then sort those pieces by kind and
         price what is left honestly: random-looking parts cost what a mask attack or a letter model would pay, not a flat
-        figure per character. A phrase made only of EFF list words gets the generator&rsquo;s own figure, 7,776 choices per
-        word.
+        figure per character.
+      </p>
+      <p>
+        Phrases are priced by their words, not their letters. Each word costs what it would cost on its own, and a word on
+        the EFF list never costs more than the generator pays for it, 7,776 choices. Two or three words that appear together
+        in{" "}
+        <a href="https://github.com/cupslab/password_meter">CMU&rsquo;s list of common Wikipedia phrases</a> cost one pick from
+        that list, a block of words you repeat is charged once, and a famous line, proverb or common saying costs one pick from its list. <a href="https://www.cs.cmu.edu/~agrao/paper/Effect_of_Grammar_on_Security_of_Long_Passwords.pdf">Rao and
+        colleagues</a> showed grammar makes long passphrases easier to crack, and{" "}
+        <a href="https://cups.cs.cmu.edu/soups/2006/proceedings/p67_kuo.pdf">Kuo and colleagues</a> found most phrases people
+        built mnemonic passwords from with a web search. Look-alike swaps such as 0 for o are undone, words run together
+        or in CamelCase are split, and hidden characters, punctuation and an added ending don&rsquo;t turn a phrase into
+        a new one. A capital at the start, title case, all caps, a year or a symbol at the end
+        each cost one{" "}
+        <a href="https://hashcat.net/wiki/doku.php?id=rule_based_attack">hashcat rule</a>, so they add a little, not a word.
+        A phrase I can&rsquo;t price below 10¹⁴ is called Strong only if a generator picked the words, because I can&rsquo;t
+        tell who did.
+      </p>
+      <p>
+        Emoji count one at a time, priced by how often people use them, from the{" "}
+        <a href="https://www.clarin.si/repository/xmlui/handle/11356/1048">Emoji Sentiment Ranking</a>.{" "}
+        <a href="https://www.ndss-symposium.org/wp-content/uploads/2017/09/usec2017_01_2_Golla_paper.pdf">Golla and
+        colleagues</a> found the number of possible emoji says little about how guessable people&rsquo;s choices are. Ranking
+        them by use is my own assumption, so seven common faces and hearts are a short guess, not 16 random symbols.
       </p>
       <p>
         Word lists cover about twenty languages. I added pattern checks for the five most spoken languages: English, Mandarin
@@ -115,6 +137,36 @@ export default function Guide() {
         </li>
         <li>
           Pinyin syllables from <a href="https://github.com/pepebecker/pinyin-split">pinyin-split</a> (ISC).
+        </li>
+        <li>
+          Common phrases from the{" "}
+          <a href="https://github.com/cupslab/password_meter">CMU data-driven password meter</a> (Ur and colleagues, CHI 2017,{" "}
+          <a href="/licenses/Apache-2.0.txt">Apache 2.0</a>). Copyright 2017-2021 by Felicia Alfieri, Maung Aung, Lujo Bauer,
+          Nicolas Christin, Jessica Colnago, Lorrie Faith Cranor, Henry Dixon, Pardis Emami Naeini, Hana Habib, Noah Johnson,
+          William Melicher, Michael Stroucken, Josh Tan, and Blase Ur.
+        </li>
+        <li>
+          Shakespeare lines from John Bartlett&rsquo;s <a href="https://www.gutenberg.org/ebooks/27889">Familiar Quotations</a>{" "}
+          (1905, public domain).
+        </li>
+        <li>
+          Emoji ranked by use from the{" "}
+          <a href="https://www.clarin.si/repository/xmlui/handle/11356/1048">Emoji Sentiment Ranking 1.0</a> (Kralj Novak and
+          colleagues, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>), emoji column only.
+          That list ships as its own file.
+        </li>
+        <li>
+          Proverbial phrases from Wikipedia&rsquo;s{" "}
+          <a href="https://en.wikipedia.org/wiki/List_of_proverbial_phrases">List of proverbial phrases</a>{" "}
+          (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>), shipped as its own file.
+        </li>
+        <li>
+          Word counts from the Google Books Ngram dataset, English v3 (20200217), Google,{" "}
+          <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>, from 1970 on, top 40,000 words, quantised.
+          Word-pair and triple counts from English sentences by Tatoeba contributors{" "}
+          (<a href="https://tatoeba.org">tatoeba.org</a>),{" "}
+          <a href="https://creativecommons.org/licenses/by/2.0/fr/">CC BY 2.0 FR</a>; counts only, no sentences; export of
+          26 December 2026.
         </li>
         <li>
           Passphrase words from the{" "}
