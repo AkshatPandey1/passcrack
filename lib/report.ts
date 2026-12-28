@@ -34,7 +34,9 @@ const cap = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 
 // Time to try 10^log guesses at perSec, for one row of the report.
 export function crackTime(log: number | null, perSec: number | undefined, hit: boolean) {
-  if (hit) return "Almost at once. It is on the lists tried first.";
+  const ok = log !== null && Number.isFinite(log) && !!perSec && Number.isFinite(perSec);
+  // A leak says it gets tried early, not exactly when. The model's figure stays separate.
+  if (hit) return "Tried early, because it has leaked." + (ok ? " On patterns alone: " + duration(log, perSec) + "." : "");
   if (log === null || !Number.isFinite(log)) return "No estimate.";
   if (!perSec || !Number.isFinite(perSec)) return "No benchmark.";
   return cap(duration(log, perSec)) + ".";

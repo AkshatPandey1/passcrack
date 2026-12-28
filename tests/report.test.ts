@@ -26,7 +26,8 @@ test("missing rates, unrated inputs and breaches", () => {
   assert.equal(crackTime(14, undefined, false), "No benchmark.");
   assert.equal(crackTime(14, NaN, false), "No benchmark.");
   assert.equal(crackTime(null, 10, false), "No estimate.");
-  assert.equal(crackTime(20, 10, true), "Almost at once. It is on the lists tried first.");
+  assert.match(crackTime(20, 10, true), /^Tried early, because it has leaked\. On patterns alone: about [^.]+\.$/);
+  assert.equal(crackTime(null, 10, true), "Tried early, because it has leaked.");
 });
 
 const strong = audit("Jk8#pQ6!zR2@tN9^xB4%");
