@@ -56,7 +56,19 @@ export function duration(log: number, perSecond: number) {
   ];
   const [size, unit] = units.find(([u]) => s >= u)!;
   const n = s / size;
-  if (unit === "year" && n >= 1e6) return "more than a million years";
+  if (unit === "year" && n >= 1000) {
+    // Big times as numbers people can read: thousand to trillion in words, beyond that powers of ten.
+    const scales: [number, string][] = [[1e12, "trillion"], [1e9, "billion"], [1e6, "million"], [1e3, "thousand"]];
+    if (n < 1e15) {
+      const [v, w] = scales.find(([x]) => n >= x)!;
+      const m = n / v;
+      return "about " + Number(m < 10 ? m.toFixed(0) : m.toPrecision(2)).toLocaleString("en-US") + " " + w + " years";
+    }
+    const e = Math.floor(Math.log10(n));
+    const lead = Math.round(n / 10 ** e);
+    const sup = String(e).replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[+d]);
+    return "about " + (lead === 1 ? "" : lead + " × ") + "10" + sup + " years";
+  }
   const rounded = n < 10 ? Math.round(n) : Number(n.toPrecision(2));
   return "about " + rounded.toLocaleString("en-US") + " " + unit + (rounded === 1 ? "" : "s");
 }

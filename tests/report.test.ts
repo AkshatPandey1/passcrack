@@ -13,12 +13,12 @@ test("stolen-list time follows the selected hash and GPU above 10^14", () => {
   // 10^14 / 2.6266e12 is about 38 seconds.
   assert.equal(crackTime(14, rate(ntlm, eight), false), "About 38 seconds.");
   assert.equal(crackTime(14, rate(bcrypt, eight), false), "About 44 years.");
-  assert.equal(crackTime(16, rate(bcrypt, eight), false), "Longer than anyone can test.");
+  assert.match(crackTime(16, rate(bcrypt, eight), false), /^About .*years\.$/);
   assert.equal(crackTime(16, rate(ntlm, eight), false), "About 1 hour.");
-  assert.equal(crackTime(30, rate(ntlm, eight), false), "Longer than anyone can test.");
+  assert.match(crackTime(30, rate(ntlm, eight), false), /^About [0-9.,]+ billion years\.$/);
 });
 test("login-page row uses the same rule", () => {
-  assert.equal(crackTime(14, online, false), "Longer than anyone can test.");
+  assert.match(crackTime(14, online, false), /^About [0-9.,]+ thousand years\.$/);
   assert.equal(crackTime(9, online, false), "About 3 years.");
   assert.equal(crackTime(2, online, false), "About 10 seconds.");
 });
