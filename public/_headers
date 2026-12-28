@@ -9,3 +9,9 @@
   Strict-Transport-Security: max-age=63072000; includeSubDomains
 /sw.js
   Cache-Control: no-cache
+
+# Cloudflare only compresses listed types and octet-stream is not one of them
+# (developers.cloudflare.com/speed/optimization/content/compression). The worker
+# reads this file as raw bytes, so the label only affects transfer.
+/ngram.bin
+  Content-Type: application/x-protobuf
